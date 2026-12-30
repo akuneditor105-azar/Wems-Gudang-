@@ -5,113 +5,136 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#123b63">
+
   <title>WEMS Gudang Profesional</title>
+
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       font-family: Arial, sans-serif;
       background: #f1f5f9;
       color: #172b3d;
     }
+
     header {
       background: #123b63;
       color: white;
       padding: 22px;
+      text-align: center;
     }
-    header h1 { margin: 0; font-size: 23px; }
-    header p { margin: 7px 0 0; color: #d5e5f3; }
-    main { padding: 20px; max-width: 950px; margin: auto; }
-    .welcome {
+
+    header h1 {
+      margin: 0;
+      font-size: 24px;
+    }
+
+    header p {
+      margin: 8px 0 0;
+      color: #d5e5f3;
+    }
+
+    main {
+      max-width: 480px;
+      margin: 35px auto;
+      padding: 20px;
+    }
+
+    .login-box {
       background: white;
-      padding: 22px;
-      border-radius: 14px;
-      margin-bottom: 18px;
+      padding: 25px;
+      border-radius: 15px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.08);
     }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 13px;
+
+    input {
+      width: 100%;
+      padding: 13px;
+      margin: 8px 0 16px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 16px;
     }
-    .menu {
-      background: white;
-      border-radius: 13px;
-      padding: 18px;
-      border: 1px solid #e1e8ef;
+
+    button {
+      width: 100%;
+      padding: 14px;
+      background: #123b63;
+      color: white;
+      border: 0;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
     }
-    .menu h3 { margin: 0 0 9px; color: #14558a; }
-    .menu p { font-size: 13px; color: #687b8d; }
-    .status {
-      background: #e6f3e9;
-      color: #21653a;
-      padding: 12px;
-      border-radius: 9px;
-      font-size: 13px;
-    }
+
     footer {
       text-align: center;
       padding: 25px;
-      color: #8292a1;
-      font-size: 12px;
+      color: #64748b;
+      font-size: 13px;
     }
-    @media(max-width:500px) {
-      .grid { grid-template-columns: 1fr; }
+
+    #systemMessage {
+      padding: 20px;
+      margin: 20px;
+      background: white;
+      border-radius: 10px;
+      text-align: center;
     }
   </style>
 </head>
+
 <body>
+
   <header>
     <h1>WEMS GUDANG</h1>
-    <p>Warehouse & Expedition Management System</p>
+    <p>Warehouse Management System</p>
   </header>
 
   <main>
-    <section class="welcome">
-      <h2>Dashboard WEMS</h2>
-      <p>Sistem manajemen gudang dan pengiriman terpadu.</p>
-      <div class="status">Kerangka aplikasi berhasil dimuat.</div>
-    </section>
-
-    <section class="grid">
-      <article class="menu">
-        <h3>01. Customer</h3>
-        <p>Data pelanggan, alamat, dan WhatsApp.</p>
-      </article>
-      <article class="menu">
-        <h3>02. Kode Marking</h3>
-        <p>Pencarian dan pengelolaan kode marking.</p>
-      </article>
-      <article class="menu">
-        <h3>03. Penerimaan</h3>
-        <p>Penerimaan barang Udara dan Laut.</p>
-      </article>
-      <article class="menu">
-        <h3>04. Pengiriman</h3>
-        <p>Pengiriman barang dan pengelolaan Koli.</p>
-      </article>
-      <article class="menu">
-        <h3>05. Surat Jalan</h3>
-        <p>Dokumen dan bukti pengiriman.</p>
-      </article>
-      <article class="menu">
-        <h3>06. SPK Delivery</h3>
-        <p>Penugasan dan laporan Driver.</p>
-      </article>
-      <article class="menu">
-        <h3>07. Laporan</h3>
-        <p>Rekapitulasi transaksi gudang.</p>
-      </article>
-      <article class="menu">
-        <h3>08. Pengaturan</h3>
-        <p>Pengguna dan hak akses sistem.</p>
-      </article>
+    <section class="login-box">
+      <h2>Memuat WEMS Gudang...</h2>
+      <p id="systemMessage">
+        Sedang memeriksa koneksi aplikasi.
+      </p>
     </section>
   </main>
 
-  <footer>WEMS Gudang Profesional</footer>
+  <footer>
+    WEMS Gudang Profesional
+  </footer>
+
+  <!-- Koneksi Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Konfigurasi aplikasi -->
+  <script src="config.js"></script>
+
+  <!-- Pemeriksaan sebelum menjalankan aplikasi -->
+  <script>
+    if (!window.supabase) {
+      document.getElementById("systemMessage").textContent =
+        "Library Supabase gagal dimuat. Periksa koneksi internet.";
+    } else if (!window.WEMS_CONFIG ||
+               !window.WEMS_CONFIG.SUPABASE_URL ||
+               !window.WEMS_CONFIG.SUPABASE_PUBLISHABLE_KEY) {
+      document.getElementById("systemMessage").textContent =
+        "Konfigurasi Supabase belum terbaca. Periksa config.js.";
+    } else {
+      const appScript = document.createElement("script");
+      appScript.src = "app.js";
+
+      appScript.onerror = function() {
+        document.getElementById("systemMessage").textContent =
+          "File app.js gagal dimuat. Periksa file di GitHub.";
+      };
+
+      document.body.appendChild(appScript);
+    }
+  </script>
+
 </body>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js"></script>
-<script src="app.js"></script>
-  
 </html>
