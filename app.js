@@ -23,7 +23,208 @@
 
   document.body.innerHTML = `
     <style>
-      
+     
+/* ===== STYLE DASAR WEMS ===== */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f3f6fb;
+  font-family: Arial, sans-serif;
+  color: #172b45;
+}
+
+.header h1 {
+  margin: 0;
+}
+
+.header p {
+  margin-bottom: 0;
+}
+
+.panel {
+  background: white;
+  padding: 20px;
+  border-radius: 14px;
+  box-shadow: 0 3px 12px #0000000c;
+  margin-bottom: 18px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.metric {
+  background: white;
+  padding: 17px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+}
+
+.metric small {
+  color: #64748b;
+}
+
+.metric strong {
+  display: block;
+  font-size: 25px;
+  margin-top: 10px;
+  color: #123b63;
+}
+
+button {
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #123b63;
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.logout, .danger {
+  background: #b42318;
+}
+
+.secondary {
+  background: #64748b;
+}
+
+.success {
+  background: #15805d;
+}
+
+input, textarea {
+  width: 100%;
+  padding: 13px;
+  margin: 8px 0 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 15px;
+  font-family: Arial, sans-serif;
+}
+
+textarea {
+  min-height: 85px;
+  resize: vertical;
+}
+
+label {
+  display: block;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.muted {
+  color: #64748b;
+}
+
+.error {
+  color: #b42318;
+}
+
+.notice {
+  color: #126b4d;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th, td {
+  padding: 12px 9px;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+}
+
+th {
+  background: #f8fafc;
+}
+
+.status {
+  display: inline-block;
+  padding: 5px 8px;
+  background: #eaf2fb;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.actions button {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 15px 0;
+}
+
+.menu button {
+  flex: 1;
+  min-width: 130px;
+}
+
+.search {
+  margin-top: 12px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+a {
+  color: #1264a3;
+}
+
+@media (max-width: 520px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .full {
+    grid-column: auto;
+  }
+
+  .container {
+    padding: 12px;
+  }
+
+  .panel {
+    padding: 15px;
+  }
+}
+ 
 /* ===== MODERN WEMS DASHBOARD ===== */
 
 body {
