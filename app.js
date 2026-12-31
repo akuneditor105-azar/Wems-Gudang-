@@ -383,218 +383,266 @@ body {
   // DASHBOARD
   // ==============================
 
-  async function loadDashboard(user, role) {
-    content.innerHTML = `
-      <h2>Memuat Dashboard WEMS...</h2>
-      <p class="muted">Mengambil data dari Supabase.</p>
-    `;
+  
+async function loadDashboard(user, role) {
+  content.innerHTML = `
+    <h2>Memuat Dashboard WEMS...</h2>
+    <p class="muted">Mengambil data operasional.</p>
+  `;
 
-    try {
-      const [
-        customerCount,
-        markingCount,
-        receiptCount,
-        deliveryCount,
-        balanceResult,
-        deliveryResult
-      ] = await Promise.all([
-        getCount("wems_customers"),
-        getCount("wems_markings"),
-        getCount("wems_receipts"),
-        getCount("wems_deliveries"),
+  try {
+    const [
+      customerCount,
+      markingCount,
+      receiptCount,
+      deliveryCount,
+      balanceResult,
+      deliveryResult
+    ] = await Promise.all([
+      getCount("wems_customers"),
+      getCount("wems_markings"),
+      getCount("wems_receipts"),
+      getCount("wems_deliveries"),
 
-        db.from("wems_marking_balances")
-          .select(
-            "transport_type,total_received,total_sent,remaining_koli"
-          ),
+      db.from("wems_marking_balances")
+        .select("transport_type,total_received,total_sent,remaining_koli"),
 
-        db.from("wems_deliveries")
-          .select(
-            "id,delivery_no,delivery_status,transport_type,delivery_date,customer_id"
-          )
-          .order("created_at", { ascending: false })
-          .limit(8)
-      ]);
+      db.from("wems_deliveries")
+        .select("id,delivery_no,delivery_status,transport_type,delivery_date,customer_id")
+        .order("created_at", { ascending: false })
+        .limit(8)
+    ]);
 
-      if (balanceResult.error) throw balanceResult.error;
-      if (deliveryResult.error) throw deliveryResult.error;
+    if (balanceResult.error) throw balanceResult.error;
+    if (deliveryResult.error) throw deliveryResult.error;
 
-      const summary = {
-        UDARA: { received: 0, sent: 0, remaining: 0 },
-        LAUT: { received: 0, sent: 0, remaining: 0 }
-      };
+    const summary = {
+      UDARA: { received: 0, sent: 0, remaining: 0 },
+      LAUT: { received: 0, sent: 0, remaining: 0 }
+    };
 
-      (balanceResult.data || []).forEach(item => {
-        const type = item.transport_type;
-        if (!summary[type]) return;
+    (balanceResult.data || []).forEach(item => {
+      const type = item.transport_type;
+      if (!summary[type]) return;
 
-        summary[type].received += Number(item.total_received || 0);
-        summary[type].sent += Number(item.total_sent || 0);
-        summary[type].remaining += Number(item.remaining_koli || 0);
+      summary[type].received += Number(item.total_received || 0);
+      summary[type].sent += Number(item.total_sent || 0);
+      summary[type].remaining += Number(item.remaining_koli || 0);
+    });
+
+    const deliveries = deliveryResult.data || [];
+    const customerIds = [
+      ...new Set(deliveries.map(item => item.customer_id))
+    ];
+
+    let customerMap = {};
+
+    if (customerIds.length) {
+      const { data, error } = await db
+        .from("wems_customers")
+        .select("id,customer_name")
+        .in("id", customerIds);
+
+      if (error) throw error;
+
+      (data || []).forEach(customer => {
+        customerMap[customer.id] = customer.customer_name;
       });
+    }
 
-      const deliveries = deliveryResult.data || [];
-      const customerIds = [
-        ...new Set(deliveries.map(item => item.customer_id))
-      ];
+    const deliveryRows = deliveries.length
+      ? deliveries.map(item => `
+          <tr>
+            <td><strong>${escapeHTML(item.delivery_no)}</strong></td>
+            <td>${escapeHTML(
+              customerMap[item.customer_id] || "Customer tidak ditemukan"
+            )}</td>
+            <td>${escapeHTML(item.transport_type)}</td>
+            <td><span class="status">${escapeHTML(item.delivery_status)}</span></td>
+          </tr>
+        `).join("")
+      : `<tr><td colspan="4" class="muted">
+           Belum ada data pengiriman.
+         </td></tr>`;
 
-      let customerMap = {};
+    function balanceSection(type, title, colorClass) {
+      const data = summary[type];
 
-      if (customerIds.length) {
-        const { data, error } = await db
-          .from("wems_customers")
-          .select("id,customer_name")
-          .in("id", customerIds);
+      const received = data.received;
+      const sent = data.sent;
+      const remaining = data.remaining;
 
-        if (error) throw error;
+      const percentage = received > 0
+        ? Math.min(100, Math.max(0, remaining / received * 100))
+        : 0;
 
-        (data || []).forEach(customer => {
-          customerMap[customer.id] = customer.customer_name;
-        });
-      }
+      return `
+        <section class="dashboard-section">
+          <h3>${title}</h3>
 
-      const deliveryRows = deliveries.length
-        ? deliveries.map(item => `
-            <tr>
-              <td>${escapeHTML(item.delivery_no)}</td>
-              <td>${escapeHTML(
-                customerMap[item.customer_id] || "Customer tidak ditemukan"
-              )}</td>
-              <td>${escapeHTML(item.transport_type)}</td>
-              <td><span class="status">${
-                escapeHTML(item.delivery_status)
-              }</span></td>
-            </tr>
-          `).join("")
-        : `<tr><td colspan="4" class="muted">
-             Belum ada data pengiriman.
-           </td></tr>`;
+          <div class="balance-grid">
+            <div class="balance-item">
+              <small>Total Koli Diterima</small>
+              <strong>${formatNumber(received)}</strong>
+            </div>
 
-      content.innerHTML = `
-        <div style="display:flex;justify-content:space-between;
-          align-items:center;gap:10px;flex-wrap:wrap">
-          <div>
-            <h2>Dashboard WEMS Gudang</h2>
-            <p class="muted">Selamat datang di WEMS Gudang.</p>
+            <div class="balance-item">
+              <small>Koli Dipesan / Terkirim</small>
+              <strong>${formatNumber(sent)}</strong>
+            </div>
+
+            <div class="balance-item">
+              <small>Sisa Koli</small>
+              <strong>${formatNumber(remaining)}</strong>
+            </div>
           </div>
-          <button id="refreshButton">PERBARUI DATA</button>
-        </div>
 
-        <section class="panel">
-          <p><strong>Email:</strong> ${escapeHTML(user.email)}</p>
-          <p><strong>Hak akses:</strong> ${escapeHTML(roleNames[role])}</p>
-          <p><strong>Status akun:</strong> Aktif</p>
-        </section>
+          <div class="progress-track">
+            <div class="progress-fill ${colorClass}"
+              style="width:${percentage}%"></div>
+          </div>
 
-        <h3>Ringkasan Operasional</h3>
-
-        <div class="grid">
-          <div class="metric">
-            <small>Total Customer</small>
-            <strong>${formatNumber(customerCount)}</strong>
-          </div>
-          <div class="metric">
-            <small>Total Marking</small>
-            <strong>${formatNumber(markingCount)}</strong>
-          </div>
-          <div class="metric">
-            <small>Total Penerimaan</small>
-            <strong>${formatNumber(receiptCount)}</strong>
-          </div>
-          <div class="metric">
-            <small>Total Pengiriman</small>
-            <strong>${formatNumber(deliveryCount)}</strong>
-          </div>
-        </div>
-
-        <h3>Saldo Koli UDARA</h3>
-        <div class="grid">
-          <div class="metric air">
-            <small>Koli Diterima</small>
-            <strong>${formatNumber(summary.UDARA.received)}</strong>
-          </div>
-          <div class="metric air">
-            <small>Koli Dipesan / Terkirim</small>
-            <strong>${formatNumber(summary.UDARA.sent)}</strong>
-          </div>
-          <div class="metric air">
-            <small>Sisa Koli</small>
-            <strong>${formatNumber(summary.UDARA.remaining)}</strong>
-          </div>
-        </div>
-
-        <h3>Saldo Koli LAUT</h3>
-        <div class="grid">
-          <div class="metric sea">
-            <small>Koli Diterima</small>
-            <strong>${formatNumber(summary.LAUT.received)}</strong>
-          </div>
-          <div class="metric sea">
-            <small>Koli Dipesan / Terkirim</small>
-            <strong>${formatNumber(summary.LAUT.sent)}</strong>
-          </div>
-          <div class="metric sea">
-            <small>Sisa Koli</small>
-            <strong>${formatNumber(summary.LAUT.remaining)}</strong>
-          </div>
-        </div>
-
-        <section class="panel" style="margin-top:20px">
-          <h3>Pengiriman Terbaru</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Nomor SPK</th>
-                  <th>Customer</th>
-                  <th>Transportasi</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>${deliveryRows}</tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="panel">
-          <h3>Menu Operasional</h3>
-          <div class="menu">
-            <button id="customerMenu">DATA CUSTOMER</button>
-          </div>
           <p class="muted">
-            Modul Marking, Penerimaan, Pengiriman, Laporan,
-            dan SPK Delivery akan diaktifkan bertahap.
+            Persentase sisa koli: ${percentage.toFixed(1)}%
           </p>
         </section>
-
-        <button id="logoutButton" class="logout">KELUAR</button>
       `;
+    }
 
-      document.getElementById("refreshButton").onclick =
-        () => loadDashboard(user, role);
+    content.innerHTML = `
+      <div class="dashboard-top">
+        <div>
+          <h2>Dashboard WEMS</h2>
+          <p>Ringkasan aktivitas dan operasional gudang.</p>
+        </div>
 
-      document.getElementById("customerMenu").onclick =
-        () => loadCustomers();
+        <button id="refreshButton">
+          ↻ PERBARUI DATA
+        </button>
+      </div>
 
-      bindLogout();
+      <section class="dashboard-section profile-panel">
+        <div class="profile-info">
+          <p><strong>${escapeHTML(user.email)}</strong></p>
+          <p>Hak akses: ${escapeHTML(roleNames[role] || role)}</p>
+          <p>Status akun: <span class="profile-label">AKTIF</span></p>
+        </div>
 
-    } catch (error) {
-      content.innerHTML = `
+        <div>
+          <span class="profile-label">WEMS GUDANG</span>
+        </div>
+      </section>
+
+      <h3>Ringkasan Operasional</h3>
+
+      <div class="dashboard-grid">
+        <div class="dashboard-card">
+          <div class="card-icon">👥</div>
+          <small>Total Customer</small>
+          <strong>${formatNumber(customerCount)}</strong>
+        </div>
+
+        <div class="dashboard-card">
+          <div class="card-icon">🏷️</div>
+          <small>Total Marking</small>
+          <strong>${formatNumber(markingCount)}</strong>
+        </div>
+
+        <div class="dashboard-card">
+          <div class="card-icon">📥</div>
+          <small>Total Penerimaan</small>
+          <strong>${formatNumber(receiptCount)}</strong>
+        </div>
+
+        <div class="dashboard-card">
+          <div class="card-icon">🚚</div>
+          <small>Total Pengiriman</small>
+          <strong>${formatNumber(deliveryCount)}</strong>
+        </div>
+      </div>
+
+      <h3>Monitoring Stok Gudang</h3>
+
+      ${balanceSection("UDARA", "✈️ Stok Barang UDARA", "air")}
+      ${balanceSection("LAUT", "🚢 Stok Barang LAUT", "sea")}
+
+      <section class="dashboard-section">
+        <h3>Pengiriman Terbaru</h3>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nomor SPK</th>
+                <th>Customer</th>
+                <th>Transportasi</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>${deliveryRows}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="dashboard-section">
+        <h3>Menu Operasional</h3>
+
+        <div class="dashboard-actions">
+          <button id="customerMenu">👥 DATA CUSTOMER</button>
+          <button disabled>🏷️ DATA MARKING</button>
+          <button disabled>📥 PENERIMAAN BARANG</button>
+          <button disabled>🚚 PENGIRIMAN BARANG</button>
+          <button disabled>📋 SURAT JALAN</button>
+          <button disabled>📊 LAPORAN GUDANG</button>
+          <button disabled>🚛 SPK DELIVERY</button>
+          <button disabled>⚙️ PENGATURAN</button>
+        </div>
+
+        <p class="muted">
+          Menu lainnya akan diaktifkan setelah modulnya selesai
+          dibangun dan diuji.
+        </p>
+      </section>
+
+      <button id="logoutButton" class="logout">
+        KELUAR DARI WEMS
+      </button>
+
+      <p class="dashboard-footer">
+        WEMS Gudang Profesional · Warehouse Management System
+      </p>
+    `;
+
+    document.getElementById("refreshButton").onclick =
+      () => loadDashboard(user, role);
+
+    document.getElementById("customerMenu").onclick =
+      () => loadCustomers();
+
+    bindLogout();
+
+  } catch (error) {
+    content.innerHTML = `
+      <section class="dashboard-section">
         <h2>Dashboard belum dapat dimuat</h2>
         <p class="error" id="dashboardError"></p>
         <button id="retryButton">COBA LAGI</button>
         <button id="logoutButton" class="logout">KELUAR</button>
-      `;
+      </section>
+    `;
 
-      document.getElementById("dashboardError").textContent =
-        error.message;
+    document.getElementById("dashboardError").textContent =
+      error.message;
 
-      document.getElementById("retryButton").onclick =
-        () => loadDashboard(user, role);
+    document.getElementById("retryButton").onclick =
+      () => loadDashboard(user, role);
 
-      bindLogout();
-    }
+    bindLogout();
   }
+}
+
+
+  
 
   // ==============================
   // CUSTOMER: DAFTAR DAN PENCARIAN
