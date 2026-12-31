@@ -103,7 +103,7 @@
 
     const { data: roleData, error } = await supabaseClient
       .from("wems_user_roles")
-      .select("role, app_access, is_active")
+      .select("role_code, app_access, is_active")
       .eq("user_id", user.id)
       .maybeSingle();
 
@@ -133,7 +133,7 @@
       return;
     }
 
-    const role = roleData.role;
+    const role = roleData.role_code;
     const access = roleData.app_access;
 
     if (!roleNames[role]) {
