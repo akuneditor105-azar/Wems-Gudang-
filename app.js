@@ -764,9 +764,36 @@ async function loadDashboard(user, role) {
 
       <h3>Monitoring Stok Gudang</h3>
 
-      ${balanceSection("UDARA", "✈️ Stok Barang UDARA", "air")}
-      ${balanceSection("LAUT", "🚢 Stok Barang LAUT", "sea")}
+      <section class="dashboard-section">
+  <h3>📦 TOTAL CARGO INVENTORY</h3>
 
+  <div class="balance-grid">
+    <div class="balance-item">
+      <small>Total Koli Diterima</small>
+      <strong>${formatNumber(
+        summary.UDARA.received + summary.LAUT.received
+      )}</strong>
+    </div>
+
+    <div class="balance-item">
+      <small>Total Koli Dipesan / Terkirim</small>
+      <strong>${formatNumber(
+        summary.UDARA.sent + summary.LAUT.sent
+      )}</strong>
+    </div>
+
+    <div class="balance-item">
+      <small>Total Sisa Koli</small>
+      <strong>${formatNumber(
+        summary.UDARA.remaining + summary.LAUT.remaining
+      )}</strong>
+    </div>
+  </div>
+</section>
+
+${balanceSection("UDARA", "✈️ AIR INVENTORY", "air")}
+
+${balanceSection("LAUT", "🚢 SEA INVENTORY", "sea")}
       <section class="dashboard-section">
         <h3>Pengiriman Terbaru</h3>
 
