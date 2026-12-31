@@ -1,8 +1,11 @@
-
-/* =====================================
+ 
+/* =========================================
    WEMS GUDANG PROFESIONAL
-   Modul: Login, Hak Akses, Dashboard
-   ===================================== */
+   Modul:
+   - Login dan Hak Akses
+   - Dashboard
+   - Customer Management
+   ========================================= */
 
 (function () {
   "use strict";
@@ -13,7 +16,7 @@
     return;
   }
 
-  const supabaseClient = window.supabase.createClient(
+  const db = window.supabase.createClient(
     window.WEMS_CONFIG.SUPABASE_URL,
     window.WEMS_CONFIG.SUPABASE_PUBLISHABLE_KEY
   );
@@ -21,24 +24,29 @@
   document.body.innerHTML = `
     <style>
       * { box-sizing: border-box; }
+
       body {
         margin: 0;
         background: #f1f5f9;
         font-family: Arial, sans-serif;
         color: #172b45;
       }
+
       .header {
         background: #123b63;
         color: white;
         padding: 22px;
       }
+
       .header h1 { margin: 0; font-size: 24px; }
       .header p { margin-bottom: 0; }
+
       .container {
         max-width: 1100px;
         margin: auto;
         padding: 20px;
       }
+
       .panel {
         background: white;
         padding: 20px;
@@ -46,26 +54,32 @@
         box-shadow: 0 3px 12px #0000000c;
         margin-bottom: 18px;
       }
+
       .grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 12px;
       }
+
       .metric {
         background: white;
         padding: 17px;
         border-radius: 12px;
         border: 1px solid #e2e8f0;
       }
+
       .metric small { color: #64748b; }
+
       .metric strong {
         display: block;
         font-size: 25px;
         margin-top: 10px;
         color: #123b63;
       }
+
       .metric.air { border-left: 4px solid #1686c9; }
       .metric.sea { border-left: 4px solid #15936a; }
+
       button {
         padding: 12px 16px;
         border: 0;
@@ -75,20 +89,55 @@
         font-weight: bold;
         cursor: pointer;
       }
-      button:disabled { opacity: .6; }
-      .logout { background: #b42318; }
+
+      button:disabled { opacity: .6; cursor: wait; }
+
+      .logout, .danger { background: #b42318; }
+      .secondary { background: #64748b; }
+      .success { background: #15805d; }
+
+      input, textarea {
+        width: 100%;
+        padding: 13px;
+        margin: 8px 0 16px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 15px;
+        font-family: Arial, sans-serif;
+      }
+
+      textarea {
+        min-height: 85px;
+        resize: vertical;
+      }
+
+      label {
+        display: block;
+        font-weight: bold;
+        font-size: 14px;
+      }
+
+      .muted { color: #64748b; }
+      .error { color: #b42318; }
+      .notice { color: #126b4d; }
+
       .table-wrap { overflow-x: auto; }
+
       table {
         width: 100%;
         border-collapse: collapse;
         font-size: 14px;
       }
+
       th, td {
         padding: 12px 9px;
         text-align: left;
         border-bottom: 1px solid #e2e8f0;
+        vertical-align: top;
       }
+
       th { background: #f8fafc; }
+
       .status {
         display: inline-block;
         padding: 5px 8px;
@@ -96,17 +145,50 @@
         border-radius: 6px;
         font-size: 12px;
       }
-      input {
-        width: 100%;
-        padding: 13px;
-        margin: 8px 0 16px;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
+
+      .actions {
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
       }
-      .muted { color: #64748b; }
-      .error { color: #b42318; }
+
+      .actions button {
+        padding: 8px 10px;
+        font-size: 12px;
+      }
+
+      .menu {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 15px 0;
+      }
+
+      .menu button { flex: 1; min-width: 130px; }
+
+      .search {
+        margin-top: 12px;
+      }
+
+      .form-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .full { grid-column: 1 / -1; }
+
+      a { color: #1264a3; }
+
       @media (min-width: 650px) {
         .grid { grid-template-columns: repeat(4, 1fr); }
+      }
+
+      @media (max-width: 520px) {
+        .form-grid { grid-template-columns: 1fr; }
+        .full { grid-column: auto; }
+        .container { padding: 12px; }
+        .panel { padding: 15px; }
       }
     </style>
 
@@ -129,9 +211,7 @@
           <input id="password" type="password"
             autocomplete="current-password" required>
 
-          <button id="loginButton" type="submit">
-            MASUK
-          </button>
+          <button id="loginButton" type="submit">MASUK</button>
         </form>
 
         <p id="message" role="status"></p>
@@ -148,6 +228,10 @@
   const loginForm = document.getElementById("loginForm");
   const loginButton = document.getElementById("loginButton");
 
+  let currentUser = null;
+  let currentRole = null;
+  let customerCache = [];
+
   const roleNames = {
     ADMIN_1: "Admin 1",
     ADMIN_2: "Admin 2",
@@ -155,6 +239,11 @@
     CHECKER: "Checker",
     DRIVER: "Driver"
   };
+
+  function isAdmin() {
+    return currentRole === "ADMIN_1" ||
+           currentRole === "ADMIN_2";
+  }
 
   function formatNumber(value) {
     return Number(value || 0).toLocaleString("id-ID");
@@ -170,11 +259,23 @@
     })[char]);
   }
 
+  function phoneForWhatsApp(phone) {
+    let number = String(phone || "").replace(/\D/g, "");
+
+    if (number.startsWith("0")) {
+      number = "62" + number.slice(1);
+    } else if (number.startsWith("8")) {
+      number = "62" + number;
+    }
+
+    return number;
+  }
+
   function showLoginMessage(text) {
     content.innerHTML = `
       <h2>Login WEMS</h2>
       <p id="loginMessage"></p>
-      <button id="backButton">Kembali ke Login</button>
+      <button id="backButton">KEMBALI KE LOGIN</button>
     `;
 
     document.getElementById("loginMessage").textContent = text;
@@ -184,7 +285,7 @@
   }
 
   async function logout() {
-    const { error } = await supabaseClient.auth.signOut();
+    const { error } = await db.auth.signOut();
 
     if (error) {
       alert("Gagal keluar: " + error.message);
@@ -195,7 +296,7 @@
   }
 
   async function getCount(table) {
-    const { count, error } = await supabaseClient
+    const { count, error } = await db
       .from(table)
       .select("*", { count: "exact", head: true });
 
@@ -203,7 +304,15 @@
     return count || 0;
   }
 
-  // Dashboard membaca data langsung dari database.
+  function bindLogout() {
+    const button = document.getElementById("logoutButton");
+    if (button) button.onclick = logout;
+  }
+
+  // ==============================
+  // DASHBOARD
+  // ==============================
+
   async function loadDashboard(user, role) {
     content.innerHTML = `
       <h2>Memuat Dashboard WEMS...</h2>
@@ -224,14 +333,12 @@
         getCount("wems_receipts"),
         getCount("wems_deliveries"),
 
-        supabaseClient
-          .from("wems_marking_balances")
+        db.from("wems_marking_balances")
           .select(
             "transport_type,total_received,total_sent,remaining_koli"
           ),
 
-        supabaseClient
-          .from("wems_deliveries")
+        db.from("wems_deliveries")
           .select(
             "id,delivery_no,delivery_status,transport_type,delivery_date,customer_id"
           )
@@ -242,17 +349,13 @@
       if (balanceResult.error) throw balanceResult.error;
       if (deliveryResult.error) throw deliveryResult.error;
 
-      const balances = balanceResult.data || [];
-      const deliveries = deliveryResult.data || [];
-
       const summary = {
         UDARA: { received: 0, sent: 0, remaining: 0 },
         LAUT: { received: 0, sent: 0, remaining: 0 }
       };
 
-      balances.forEach(item => {
+      (balanceResult.data || []).forEach(item => {
         const type = item.transport_type;
-
         if (!summary[type]) return;
 
         summary[type].received += Number(item.total_received || 0);
@@ -260,6 +363,7 @@
         summary[type].remaining += Number(item.remaining_koli || 0);
       });
 
+      const deliveries = deliveryResult.data || [];
       const customerIds = [
         ...new Set(deliveries.map(item => item.customer_id))
       ];
@@ -267,7 +371,7 @@
       let customerMap = {};
 
       if (customerIds.length) {
-        const { data, error } = await supabaseClient
+        const { data, error } = await db
           .from("wems_customers")
           .select("id,customer_name")
           .in("id", customerIds);
@@ -319,17 +423,14 @@
             <small>Total Customer</small>
             <strong>${formatNumber(customerCount)}</strong>
           </div>
-
           <div class="metric">
             <small>Total Marking</small>
             <strong>${formatNumber(markingCount)}</strong>
           </div>
-
           <div class="metric">
             <small>Total Penerimaan</small>
             <strong>${formatNumber(receiptCount)}</strong>
           </div>
-
           <div class="metric">
             <small>Total Pengiriman</small>
             <strong>${formatNumber(deliveryCount)}</strong>
@@ -387,22 +488,25 @@
 
         <section class="panel">
           <h3>Menu Operasional</h3>
+          <div class="menu">
+            <button id="customerMenu">DATA CUSTOMER</button>
+          </div>
           <p class="muted">
-            Modul Customer, Marking, Penerimaan, Pengiriman,
-            Laporan, dan SPK Delivery akan diaktifkan setelah
-            masing-masing selesai dibangun dan diuji.
+            Modul Marking, Penerimaan, Pengiriman, Laporan,
+            dan SPK Delivery akan diaktifkan bertahap.
           </p>
         </section>
 
-        <button id="logoutButton" class="logout">
-          KELUAR
-        </button>
+        <button id="logoutButton" class="logout">KELUAR</button>
       `;
 
-      document.getElementById("refreshButton").onclick = () =>
-        loadDashboard(user, role);
+      document.getElementById("refreshButton").onclick =
+        () => loadDashboard(user, role);
 
-      document.getElementById("logoutButton").onclick = logout;
+      document.getElementById("customerMenu").onclick =
+        () => loadCustomers();
+
+      bindLogout();
 
     } catch (error) {
       content.innerHTML = `
@@ -415,18 +519,576 @@
       document.getElementById("dashboardError").textContent =
         error.message;
 
-      document.getElementById("retryButton").onclick = () =>
-        loadDashboard(user, role);
+      document.getElementById("retryButton").onclick =
+        () => loadDashboard(user, role);
 
-      document.getElementById("logoutButton").onclick = logout;
+      bindLogout();
     }
   }
 
-  // Pemeriksaan role dan akses.
+  // ==============================
+  // CUSTOMER: DAFTAR DAN PENCARIAN
+  // ==============================
+
+  async function loadCustomers() {
+    content.innerHTML = `
+      <h2>Data Customer</h2>
+      <p class="muted">Mengambil data Customer...</p>
+    `;
+
+    try {
+      const { data, error } = await db
+        .from("wems_customers")
+        .select(
+          "id,customer_code,customer_name,phone,address,latitude,longitude,notes,created_at"
+        )
+        .order("customer_name", { ascending: true });
+
+      if (error) throw error;
+
+      customerCache = data || [];
+      renderCustomers();
+
+    } catch (error) {
+      content.innerHTML = `
+        <h2>Data Customer gagal dimuat</h2>
+        <p class="error" id="customerError"></p>
+        <button id="customerRetry">COBA LAGI</button>
+        <button id="backDashboard" class="secondary">DASHBOARD</button>
+      `;
+
+      document.getElementById("customerError").textContent =
+        error.message;
+
+      document.getElementById("customerRetry").onclick =
+        loadCustomers;
+
+      document.getElementById("backDashboard").onclick =
+        () => loadDashboard(currentUser, currentRole);
+    }
+  }
+
+  function renderCustomers() {
+    const admin = isAdmin();
+
+    content.innerHTML = `
+      <div style="display:flex;justify-content:space-between;
+        align-items:center;gap:10px;flex-wrap:wrap">
+        <div>
+          <h2>Data Customer</h2>
+          <p class="muted">Daftar seluruh Customer WEMS Gudang.</p>
+        </div>
+        <button id="backDashboard" class="secondary">
+          DASHBOARD
+        </button>
+      </div>
+
+      ${admin ? `
+        <section class="panel">
+          <h3 id="formTitle">Tambah Customer</h3>
+          <form id="customerForm">
+            <input type="hidden" id="customerId">
+
+            <div class="form-grid">
+              <div>
+                <label for="customerCode">Kode Customer *</label>
+                <input id="customerCode" maxlength="50"
+                  placeholder="Contoh: JKT-001" required>
+              </div>
+
+              <div>
+                <label for="customerName">Nama Customer *</label>
+                <input id="customerName" maxlength="150"
+                  placeholder="Nama Customer" required>
+              </div>
+
+              <div>
+                <label for="customerPhone">Nomor WhatsApp</label>
+                <input id="customerPhone" type="tel"
+                  maxlength="30" placeholder="Contoh: 081234567890">
+              </div>
+
+              <div>
+                <label for="customerAddress">Alamat Lengkap</label>
+                <textarea id="customerAddress"
+                  placeholder="Alamat lengkap Customer"></textarea>
+              </div>
+
+              <div>
+                <label for="customerLatitude">Latitude</label>
+                <input id="customerLatitude" type="number"
+                  step="any" placeholder="Contoh: -6.200000">
+              </div>
+
+              <div>
+                <label for="customerLongitude">Longitude</label>
+                <input id="customerLongitude" type="number"
+                  step="any" placeholder="Contoh: 106.816666">
+              </div>
+
+              <div class="full">
+                <label for="customerNotes">Catatan</label>
+                <textarea id="customerNotes"
+                  placeholder="Catatan tambahan (opsional)"></textarea>
+              </div>
+            </div>
+
+            <p class="muted">
+              Kode Customer boleh menggunakan huruf, angka,
+              dan tanda hubung (-).
+            </p>
+
+            <button id="saveCustomerButton" type="submit">
+              SIMPAN CUSTOMER
+            </button>
+            <button id="cancelEditButton" type="button"
+              class="secondary" style="display:none">
+              BATAL EDIT
+            </button>
+            <p id="customerFormMessage" role="status"></p>
+          </form>
+        </section>
+      ` : `
+        <section class="panel">
+          <p class="muted">
+            Anda memiliki akses untuk melihat data Customer.
+            Perubahan data hanya dapat dilakukan Admin.
+          </p>
+        </section>
+      `}
+
+      <section class="panel">
+        <h3>Daftar Customer (${customerCache.length})</h3>
+
+        <input id="customerSearch" class="search"
+          placeholder="Cari kode, nama, telepon, atau alamat...">
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Nama Customer</th>
+                <th>Telepon</th>
+                <th>Alamat</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="customerRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <button id="logoutButton" class="logout">KELUAR</button>
+    `;
+
+    document.getElementById("backDashboard").onclick =
+      () => loadDashboard(currentUser, currentRole);
+
+    document.getElementById("customerSearch").addEventListener(
+      "input",
+      renderCustomerRows
+    );
+
+    if (admin) {
+      document.getElementById("customerForm").addEventListener(
+        "submit",
+        saveCustomer
+      );
+
+      document.getElementById("cancelEditButton").onclick =
+        resetCustomerForm;
+    }
+
+    renderCustomerRows();
+    bindLogout();
+  }
+
+  function renderCustomerRows() {
+    const search = (
+      document.getElementById("customerSearch").value || ""
+    ).trim().toLowerCase();
+
+    const rows = customerCache.filter(customer => {
+      const combined = [
+        customer.customer_code,
+        customer.customer_name,
+        customer.phone,
+        customer.address
+      ].join(" ").toLowerCase();
+
+      return combined.includes(search);
+    });
+
+    const tbody = document.getElementById("customerRows");
+
+    if (!rows.length) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="5" class="muted">
+            ${customerCache.length
+              ? "Customer tidak ditemukan."
+              : "Belum ada data Customer."}
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = rows.map(customer => {
+      const phone = phoneForWhatsApp(customer.phone);
+
+      const whatsapp = phone
+        ? `<a href="https://wa.me/${encodeURIComponent(phone)}"
+             target="_blank" rel="noopener">WhatsApp</a>`
+        : `<span class="muted">Tidak tersedia</span>`;
+
+      let mapUrl = "";
+
+      if (
+        customer.latitude !== null &&
+        customer.longitude !== null
+      ) {
+        mapUrl =
+          "https://www.google.com/maps?q=" +
+          encodeURIComponent(
+            customer.latitude + "," + customer.longitude
+          );
+      } else if (customer.address) {
+        mapUrl =
+          "https://www.google.com/maps/search/?api=1&query=" +
+          encodeURIComponent(customer.address);
+      }
+
+      const mapLink = mapUrl
+        ? `<a href="${escapeHTML(mapUrl)}"
+             target="_blank" rel="noopener">Buka Maps</a>`
+        : `<span class="muted">Belum tersedia</span>`;
+
+      return `
+        <tr>
+          <td>${escapeHTML(customer.customer_code)}</td>
+          <td>${escapeHTML(customer.customer_name)}</td>
+          <td>
+            ${escapeHTML(customer.phone || "-")}<br>
+            ${whatsapp}
+          </td>
+          <td>
+            ${escapeHTML(customer.address || "-")}<br>
+            ${mapLink}
+          </td>
+          <td>
+            <div class="actions">
+              ${isAdmin() ? `
+                <button data-edit="${escapeHTML(customer.id)}">
+                  EDIT
+                </button>
+              ` : ""}
+              <button class="secondary"
+                data-history="${escapeHTML(customer.id)}">
+                RIWAYAT
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    tbody.querySelectorAll("[data-edit]").forEach(button => {
+      button.onclick = () =>
+        editCustomer(button.getAttribute("data-edit"));
+    });
+
+    tbody.querySelectorAll("[data-history]").forEach(button => {
+      button.onclick = () =>
+        loadCustomerHistory(button.getAttribute("data-history"));
+    });
+  }
+
+  // ==============================
+  // CUSTOMER: SIMPAN DAN EDIT
+  // ==============================
+
+  async function saveCustomer(event) {
+    event.preventDefault();
+
+    const button = document.getElementById("saveCustomerButton");
+    const status = document.getElementById("customerFormMessage");
+
+    const id = document.getElementById("customerId").value;
+    const code = document.getElementById("customerCode")
+      .value.trim();
+    const name = document.getElementById("customerName")
+      .value.trim();
+
+    const phone = document.getElementById("customerPhone")
+      .value.trim();
+
+    const address = document.getElementById("customerAddress")
+      .value.trim();
+
+    const latitudeText = document.getElementById("customerLatitude")
+      .value.trim();
+
+    const longitudeText = document.getElementById("customerLongitude")
+      .value.trim();
+
+    const notes = document.getElementById("customerNotes")
+      .value.trim();
+
+    if (!/^[A-Za-z0-9-]+$/.test(code)) {
+      status.className = "error";
+      status.textContent =
+        "Kode hanya boleh berisi huruf, angka, dan tanda hubung (-).";
+      return;
+    }
+
+    if (!name) {
+      status.className = "error";
+      status.textContent = "Nama Customer wajib diisi.";
+      return;
+    }
+
+    if (
+      (latitudeText && !longitudeText) ||
+      (!latitudeText && longitudeText)
+    ) {
+      status.className = "error";
+      status.textContent =
+        "Latitude dan longitude harus diisi berpasangan.";
+      return;
+    }
+
+    let latitude = null;
+    let longitude = null;
+
+    if (latitudeText && longitudeText) {
+      latitude = Number(latitudeText);
+      longitude = Number(longitudeText);
+
+      if (
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        latitude < -90 || latitude > 90 ||
+        longitude < -180 || longitude > 180
+      ) {
+        status.className = "error";
+        status.textContent = "Koordinat Google Maps tidak valid.";
+        return;
+      }
+    }
+
+    const payload = {
+      customer_code: code,
+      customer_name: name,
+      phone: phone || null,
+      address: address || null,
+      latitude,
+      longitude,
+      notes: notes || null
+    };
+
+    button.disabled = true;
+    button.textContent = "MENYIMPAN...";
+    status.className = "muted";
+    status.textContent = "Sedang menyimpan data Customer...";
+
+    try {
+      let result;
+
+      if (id) {
+        result = await db
+          .from("wems_customers")
+          .update(payload)
+          .eq("id", id);
+      } else {
+        result = await db
+          .from("wems_customers")
+          .insert(payload);
+      }
+
+      if (result.error) {
+        if (result.error.code === "23505") {
+          throw new Error(
+            "Kode Customer sudah digunakan. Gunakan kode lain."
+          );
+        }
+
+        throw result.error;
+      }
+
+      alert(
+        id
+          ? "Data Customer berhasil diperbarui."
+          : "Customer berhasil ditambahkan."
+      );
+
+      await loadCustomers();
+
+    } catch (error) {
+      status.className = "error";
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = "SIMPAN CUSTOMER";
+    }
+  }
+
+  function editCustomer(id) {
+    if (!isAdmin()) return;
+
+    const customer = customerCache.find(item => item.id === id);
+    if (!customer) return;
+
+    document.getElementById("customerId").value = customer.id;
+    document.getElementById("customerCode").value =
+      customer.customer_code || "";
+    document.getElementById("customerName").value =
+      customer.customer_name || "";
+    document.getElementById("customerPhone").value =
+      customer.phone || "";
+    document.getElementById("customerAddress").value =
+      customer.address || "";
+    document.getElementById("customerLatitude").value =
+      customer.latitude ?? "";
+    document.getElementById("customerLongitude").value =
+      customer.longitude ?? "";
+    document.getElementById("customerNotes").value =
+      customer.notes || "";
+
+    document.getElementById("formTitle").textContent =
+      "Edit Customer";
+
+    document.getElementById("saveCustomerButton").textContent =
+      "SIMPAN PERUBAHAN";
+
+    document.getElementById("cancelEditButton").style.display =
+      "inline-block";
+
+    document.getElementById("customerFormMessage").textContent =
+      "Sedang mengedit: " + customer.customer_name;
+
+    document.getElementById("customerForm").scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
+  }
+
+  function resetCustomerForm() {
+    const form = document.getElementById("customerForm");
+    if (!form) return;
+
+    form.reset();
+
+    document.getElementById("customerId").value = "";
+    document.getElementById("formTitle").textContent =
+      "Tambah Customer";
+
+    document.getElementById("saveCustomerButton").textContent =
+      "SIMPAN CUSTOMER";
+
+    document.getElementById("cancelEditButton").style.display =
+      "none";
+
+    document.getElementById("customerFormMessage").textContent = "";
+  }
+
+  // ==============================
+  // CUSTOMER: RIWAYAT PENGIRIMAN
+  // ==============================
+
+  async function loadCustomerHistory(customerId) {
+    const customer = customerCache.find(item => item.id === customerId);
+    if (!customer) return;
+
+    content.innerHTML = `
+      <h2>Riwayat Pengiriman Customer</h2>
+      <p>${escapeHTML(customer.customer_name)}</p>
+      <p class="muted">Mengambil riwayat pengiriman...</p>
+    `;
+
+    try {
+      const { data, error } = await db
+        .from("wems_deliveries")
+        .select(
+          "delivery_no,transport_type,delivery_status,delivery_date,created_at"
+        )
+        .eq("customer_id", customerId)
+        .order("created_at", { ascending: false })
+        .limit(100);
+
+      if (error) throw error;
+
+      const rows = data && data.length
+        ? data.map(item => `
+            <tr>
+              <td>${escapeHTML(item.delivery_no)}</td>
+              <td>${escapeHTML(item.transport_type)}</td>
+              <td>${escapeHTML(item.delivery_status)}</td>
+              <td>${escapeHTML(
+                item.delivery_date
+                  ? new Date(item.delivery_date).toLocaleDateString("id-ID")
+                  : "-"
+              )}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="4" class="muted">
+             Belum ada riwayat pengiriman.
+           </td></tr>`;
+
+      content.innerHTML = `
+        <section class="panel">
+          <h2>Riwayat Pengiriman</h2>
+          <h3>${escapeHTML(customer.customer_name)}</h3>
+          <p>Kode: ${escapeHTML(customer.customer_code)}</p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Nomor SPK</th>
+                  <th>Transportasi</th>
+                  <th>Status</th>
+                  <th>Tanggal</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </section>
+
+        <button id="backCustomers">KEMBALI KE CUSTOMER</button>
+        <button id="logoutButton" class="logout">KELUAR</button>
+      `;
+
+      document.getElementById("backCustomers").onclick =
+        loadCustomers;
+
+      bindLogout();
+
+    } catch (error) {
+      content.innerHTML = `
+        <h2>Riwayat gagal dimuat</h2>
+        <p class="error" id="historyError"></p>
+        <button id="backCustomers">KEMBALI KE CUSTOMER</button>
+      `;
+
+      document.getElementById("historyError").textContent =
+        error.message;
+
+      document.getElementById("backCustomers").onclick =
+        loadCustomers;
+    }
+  }
+
+  // ==============================
+  // LOGIN DAN PEMERIKSAAN ROLE
+  // ==============================
+
   async function loadUser(user) {
     content.innerHTML = "<h2>Memeriksa hak akses...</h2>";
 
-    const { data: roleData, error } = await supabaseClient
+    const { data: roleData, error } = await db
       .from("wems_user_roles")
       .select("role_code,app_access,is_active")
       .eq("user_id", user.id)
@@ -446,12 +1108,12 @@
       document.getElementById("retryButton").onclick =
         () => loadUser(user);
 
-      document.getElementById("logoutButton").onclick = logout;
+      bindLogout();
       return;
     }
 
     if (!roleData || roleData.is_active !== true) {
-      await supabaseClient.auth.signOut();
+      await db.auth.signOut();
       showLoginMessage("Akun tidak ditemukan atau tidak aktif.");
       return;
     }
@@ -460,7 +1122,7 @@
     const access = roleData.app_access;
 
     if (!roleNames[role]) {
-      await supabaseClient.auth.signOut();
+      await db.auth.signOut();
       showLoginMessage("Role akun tidak dikenali.");
       return;
     }
@@ -472,14 +1134,16 @@
         <button id="logoutButton" class="logout">KELUAR</button>
       `;
 
-      document.getElementById("logoutButton").onclick = logout;
+      bindLogout();
       return;
     }
+
+    currentUser = user;
+    currentRole = role;
 
     await loadDashboard(user, role);
   }
 
-  // Proses login.
   loginForm.addEventListener("submit", async event => {
     event.preventDefault();
 
@@ -491,11 +1155,10 @@
     const password = document.getElementById("password").value;
 
     try {
-      const { data, error } =
-        await supabaseClient.auth.signInWithPassword({
-          email,
-          password
-        });
+      const { data, error } = await db.auth.signInWithPassword({
+        email,
+        password
+      });
 
       if (error) {
         message.textContent = "Login gagal: " + error.message;
@@ -513,10 +1176,8 @@
     }
   });
 
-  // Periksa sesi sebelumnya.
   async function initializeApp() {
-    const { data, error } =
-      await supabaseClient.auth.getSession();
+    const { data, error } = await db.auth.getSession();
 
     if (error) {
       message.textContent =
