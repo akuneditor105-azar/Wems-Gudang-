@@ -655,8 +655,15 @@ async function loadDashboard(user, role) {
       ? deliveries.map(item => `
           <tr>
             <td><strong>${escapeHTML(item.delivery_no)}</strong></td>
-            <td>${escapeHTML(
-              customerMap[item.customer_id] || "Customer tidak ditemukan"
+            <<td>
+  <span class="status">
+    ${item.transport_type === "UDARA"
+      ? "✈️ AIR CARGO"
+      : item.transport_type === "LAUT"
+        ? "🚢 SEA CARGO"
+        : escapeHTML(item.transport_type)}
+  </span>
+</td>
             )}</td>
             <td>${escapeHTML(item.transport_type)}</td>
             <td><span class="status">${escapeHTML(item.delivery_status)}</span></td>
